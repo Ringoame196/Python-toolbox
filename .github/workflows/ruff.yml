@@ -1,0 +1,52 @@
+name: Ruff Auto-Fix & Auto-Merge
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+
+jobs:
+  ruff-fix-and-merge:
+    name: Auto-fix code and enable auto-merge
+    runs-on: ubuntu-latest
+
+    # セキュリティリスクを最小限にするため、必要最小限の権限のみを付与
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # PR元のブランチを正確に取得する
+          ref: ${{ github.head_ref }}
+
+      # 1. Ruffによる自動修正
+      - name: Run Ruff check with fix
+        uses: astral-sh/ruff-action@v4
+        with:
+          args: "check --fix ."
+
+      - name: Run Ruff format
+        uses: astral-sh/ruff-action@v4
+        with:
+          args: "format ."
+
+      # 2. 修正されたファイルを同じPRに自動コミット＆プッシュ
+      - uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "style: auto-fix code style with Ruff"
+          commit_user_name: "github-actions[bot]"
+          commit_user_email: "41898282+github-actions[bot]@users.noreply.github.com"
+          # 変更がない場合のスキップを明示
+          skip_ci: true
+
+      # 3. すべてのチェックが通ったあとに自動マージ（Squash）を有効化する
+      - name: Enable Auto-merge
+        if: success()
+        run: |
+          gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
